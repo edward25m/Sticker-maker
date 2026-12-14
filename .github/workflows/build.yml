@@ -1,0 +1,35 @@
+name: Build Sticker Maker
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build phone app
+        working-directory: android
+        run: gradle assembleRelease --no-daemon --stacktrace
+      - run: mkdir -p out && cp android/app/build/outputs/apk/release/app-release.apk out/StickerMaker.apk
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Sticker Maker 1.0.${{ github.run_number }}
+          body: |
+            **Phone (Android 10+):** download StickerMaker.apk and open it to install (or tap ⋮ > Check for updates inside the app).
+          files: out/StickerMaker.apk
+          make_latest: true

@@ -1,0 +1,55 @@
+plugins {
+    id 'com.android.application'
+}
+
+def buildNumber = (System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger()
+
+android {
+    namespace 'com.edward.stickermaker'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.edward.stickermaker'
+        minSdk 29
+        targetSdk 34
+        versionCode buildNumber
+        versionName "1.0.${buildNumber}"
+    }
+
+    // Fixed signing key so every update installs over the previous version
+    signingConfigs {
+        release {
+            storeFile file('stickermaker.keystore')
+            storePassword 'stickermaker'
+            keyAlias 'stickermaker'
+            keyPassword 'stickermaker'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+
+    // WhatsApp reads sticker files straight from the app; keep .webp files uncompressed
+    androidResources {
+        noCompress 'webp'
+    }
+}
+
+dependencies {
+    // On-device "cut out the person" model, bundled in the app so it works offline
+    implementation 'com.google.mlkit:segmentation-selfie:16.0.0-beta6'
+}
