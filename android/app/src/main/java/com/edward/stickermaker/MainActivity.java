@@ -466,13 +466,13 @@ public class MainActivity extends Activity {
         if (list.isEmpty()) return;
         repairing = true;
         android.content.Context app = getApplicationContext();
-        AlertDialog dlg = new AlertDialog.Builder(this).setMessage("Fixing your moving stickers…").setCancelable(false).show();
+        AlertDialog dlg = new AlertDialog.Builder(this).setMessage("Improving your moving stickers…").setCancelable(false).show();
         new Thread(() -> {
             int ok = 0;
             boolean inPack = false;
             for (int i = 0; i < list.size(); i++) {
                 Store.Sticker s = list.get(i);
-                String msg = "Fixing your moving stickers… " + (i + 1) + " of " + list.size();
+                String msg = "Improving your moving stickers… " + (i + 1) + " of " + list.size();
                 main.post(() -> dlg.setMessage(msg));
                 try {
                     Library.repair(app, s);
@@ -490,9 +490,9 @@ public class MainActivity extends Activity {
                 Ui.dismiss(dlg);
                 if (Ui.gone(this)) return;
                 refresh();
-                if (n > 0) new AlertDialog.Builder(this).setTitle("Stickers fixed")
-                        .setMessage(n + (n == 1 ? " moving sticker was" : " moving stickers were") + " made again without the green flashes."
-                                + (packs ? " Open your packs and tap Add to WhatsApp again so WhatsApp gets the fixed ones." : ""))
+                if (n > 0) new AlertDialog.Builder(this).setTitle("Stickers updated")
+                        .setMessage(n + (n == 1 ? " moving sticker was" : " moving stickers were") + " made again from the original GIF, with colour flashes fixed."
+                                + (packs ? " Open your packs and tap Add to WhatsApp again so WhatsApp gets the new ones." : ""))
                         .setPositiveButton("OK", null).show();
             });
         }, "repair").start();
