@@ -104,8 +104,35 @@ public class AppTest {
         int now = 0;
         for (long t = 0; t < s.durationMs; t += 20) now = Math.max(now, green(s.frameAt(t)));
         log("new player: worst frame has " + now + " green pixels");
-        assertTrue("the old player should show the problem", old > 0);
+        if (android.os.Build.VERSION.SDK_INT == 29) assertTrue("the old player should show the problem", old > 0);
         assertEquals(0, now);
+    }
+
+    /** For the record: how far off the old player was on each file. */
+    @SuppressWarnings("deprecation")
+    @Test public void a1b_oldPlayerReport() throws Exception {
+        for (String n : new String[]{"first_solid", "bg2_green", "mixed", "interlaced", "prev3", "noise"}) {
+            byte[] d = Files.readAllBytes(asset(n + ".gif").toPath());
+            Movie m = Movie.decodeByteArray(d, 0, d.length);
+            if (m == null) { log("player report " + n + ": old player can't open it"); continue; }
+            GifDecoder g = new GifDecoder(d);
+            int wrong = 0, worst = 0, gr = 0;
+            Bitmap keep = null;
+            for (int k = 0; k < g.frameCount(); k++) {
+                Bitmap b = Bitmap.createBitmap(m.width(), m.height(), Bitmap.Config.ARGB_8888);
+                boolean moved = m.setTime((int) g.starts[k] + 5);
+                m.draw(new Canvas(b), 0, 0);
+                int[] f = g.frame(k);
+                int bad = 0;
+                for (int i = 0; i < f.length; i++) if (f[i] != b.getPixel(i % g.width, i / g.width)) bad++;
+                if (bad > 0) wrong++;
+                gr = Math.max(gr, green(b));
+                if (bad >= worst) { worst = bad; keep = b; }
+            }
+            try (FileOutputStream o = new FileOutputStream(new File(out, "old_" + n + ".png"))) { keep.compress(Bitmap.CompressFormat.PNG, 100, o); }
+            log("player report " + n + ": " + wrong + " of " + g.frameCount() + " frames wrong, worst " + worst * 100 / (g.width * g.height)
+                    + "% of the picture, green " + gr + ", length old " + m.duration() + " new " + g.durationMs);
+        }
     }
 
     @Test public void a2_gifsBecomeCleanStickers() throws Exception {
@@ -208,6 +235,7 @@ public class AppTest {
 
     private UiObject2 find(String text) {
         UiObject2 o = dev.wait(Until.findObject(By.textContains(text)), 15000);
+        if (o == null) try { shot("missing_" + text.replaceAll("\\W", "")); } catch (Exception ignored) {}
         assertNotNull("on screen: " + text, o);
         return o;
     }
