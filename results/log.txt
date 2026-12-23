@@ -1,0 +1,49 @@
+--------- beginning of main
+--------- beginning of system
+--------- beginning of kernel
+12-23 07:57:59.720  3035  3035 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-23 07:57:59.736  3035  3035 I AndroidRuntime: Using default boot image
+12-23 07:57:59.736  3035  3035 I AndroidRuntime: Leaving lock profiling enabled
+12-23 07:58:00.265  3035  3035 D AndroidRuntime: Calling main entry com.android.commands.am.Am
+12-23 07:58:02.427  3210  3335 I STICKERTEST: old player: worst frame has 21659 green pixels of 25600
+12-23 07:58:02.838  3210  3335 I STICKERTEST: new player: worst frame has 0 green pixels
+12-23 07:58:03.048  3210  3335 I STICKERTEST: player report first_solid: 11 of 12 frames wrong, worst 84% of the picture, green 21659, length old 960 new 960
+12-23 07:58:03.233  3210  3335 I STICKERTEST: player report bg2_green: 0 of 12 frames wrong, worst 0% of the picture, green 0, length old 710 new 710
+12-23 07:58:03.612  3210  3335 I STICKERTEST: player report mixed: 0 of 20 frames wrong, worst 0% of the picture, green 0, length old 1520 new 1520
+12-23 07:58:03.688  3210  3335 I STICKERTEST: player report interlaced: 0 of 8 frames wrong, worst 0% of the picture, green 0, length old 470 new 470
+12-23 07:58:03.780  3210  3335 I STICKERTEST: player report prev3: 0 of 11 frames wrong, worst 0% of the picture, green 0, length old 550 new 550
+12-23 07:58:04.946  3210  3335 I STICKERTEST: player report noise: 0 of 15 frames wrong, worst 0% of the picture, green 3507, length old 1500 new 1500
+12-23 07:58:05.131  3210  3335 I STICKERTEST: made in 181 ms
+12-23 07:58:05.134  3210  3335 I STICKERTEST: first_solid: 12 frames, 960 ms, 31 KB
+12-23 07:58:07.400  3210  3335 I STICKERTEST: made in 388 ms
+12-23 07:58:07.405  3210  3335 I STICKERTEST: bg2_green: 12 frames, 710 ms, 38 KB
+12-23 07:58:09.051  3210  3335 I STICKERTEST: made in 297 ms
+12-23 07:58:09.056  3210  3335 I STICKERTEST: mixed: 20 frames, 1520 ms, 75 KB
+12-23 07:58:11.978  3210  3335 I STICKERTEST: made in 141 ms
+12-23 07:58:11.981  3210  3335 I STICKERTEST: interlaced: 8 frames, 470 ms, 19 KB
+12-23 07:58:12.997  3210  3335 I STICKERTEST: made in 192 ms
+12-23 07:58:13.000  3210  3335 I STICKERTEST: prev3: 11 frames, 550 ms, 47 KB
+12-23 07:58:14.671  3210  3335 I STICKERTEST: made in 579 ms
+12-23 07:58:14.677  3210  3335 I STICKERTEST: noise: 15 frames, 1500 ms, 227 KB
+12-23 07:58:15.044  3210  3335 I STICKERTEST: v576.mp4 360x640 2000 ms, fast way: true
+12-23 07:58:16.182  3210  3335 I STICKERTEST: made in 751 ms
+12-23 07:58:16.184  3210  3335 I STICKERTEST: v576.mp4: 2 frames, 2000 ms, 1 KB
+12-23 07:58:16.297  3210  3335 I STICKERTEST: v358.mp4 358x638 2000 ms, fast way: true
+12-23 07:58:17.222  3210  3335 I STICKERTEST: made in 708 ms
+12-23 07:58:17.225  3210  3335 I STICKERTEST: v358.mp4: 4 frames, 2000 ms, 1 KB
+12-23 07:58:17.669  3210  3335 I STICKERTEST: v1080.mp4 360x640 2000 ms, fast way: true
+12-23 07:58:19.523  3210  3335 I STICKERTEST: made in 1016 ms
+12-23 07:58:19.525  3210  3335 I STICKERTEST: v1080.mp4: 2 frames, 2000 ms, 1 KB
+12-23 07:58:19.655  3210  3335 I STICKERTEST: v.webm 320x240 2000 ms, fast way: true
+12-23 07:58:20.096  3210  3335 I STICKERTEST: made in 325 ms
+12-23 07:58:20.098  3210  3335 I STICKERTEST: v.webm: 2 frames, 2000 ms, 2 KB
+12-23 07:58:20.231  3210  3335 I STICKERTEST: vrot.mp4 640x360 2000 ms, fast way: true
+12-23 07:58:21.519  3210  3335 I STICKERTEST: made in 963 ms
+12-23 07:58:21.520  3210  3335 I STICKERTEST: vrot.mp4: 2 frames, 2000 ms, 1 KB
+12-23 07:58:21.699  3210  3335 I STICKERTEST: made in 167 ms
+12-23 07:58:21.704  3210  3335 I STICKERTEST: anim: 14 frames, 1120 ms, 37 KB
+12-23 07:58:21.884  3210  3335 I STICKERTEST: made in 168 ms
+12-23 07:58:21.976  3210  3335 I STICKERTEST: photo: still, 94 KB
+12-23 07:58:22.349  3210  3335 I STICKERTEST: made in 367 ms
+12-23 07:58:22.353  3210  3335 I STICKERTEST: half: 9 frames, 900 ms, 118 KB
+12-23 07:59:17.072  3035  3035 I AndroidRuntime: VM exiting with result code 0.
