@@ -78,8 +78,7 @@ public final class Render {
     }
 
     /** Where the cropped picture lands inside the 512 square (kept in proportion, centred). */
-    public static RectF placement(int srcW, int srcH, EditSpec s) {
-        float cw = Math.max(1, (s.right - s.left) * srcW), ch = Math.max(1, (s.bottom - s.top) * srcH);
+    public static RectF placement(float cw, float ch) {
         float sc = Math.min(SIZE / cw, SIZE / ch);
         float w = cw * sc, h = ch * sc;
         return new RectF((SIZE - w) / 2f, (SIZE - h) / 2f, (SIZE + w) / 2f, (SIZE + h) / 2f);
@@ -94,7 +93,7 @@ public final class Render {
         if (src.width() < 1) src.right = src.left + 1;
         if (src.height() < 1) src.bottom = src.top + 1;
         Paint p = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
-        c.drawBitmap(frame, src, placement(w, h, s), p);
+        c.drawBitmap(frame, src, placement(src.width(), src.height()), p);
         drawCaption(c, s, 1f);
         return out;
     }

@@ -85,7 +85,7 @@ public final class Updater {
     /** Checks and, if there's a newer version, offers it (showing the download size). */
     public static void check(Activity a, boolean quietIfNone) {
         latest((r, err) -> {
-            if (a.isFinishing()) return;
+            if (Ui.gone(a)) return;
             if (err != null) { if (!quietIfNone) Ui.toast(a, err); return; }
             if (r.url == null || r.build <= currentBuild(a)) {
                 if (!quietIfNone) Ui.toast(a, "You have the latest version (" + currentVersion(a) + ").");
@@ -178,13 +178,13 @@ public final class Updater {
                 if (!committed && s != null) try { s.abandon(); } catch (Exception ignored) {}
                 if (!committed) {
                     String why = e.getMessage() == null ? "check your connection" : e.getMessage();
-                    main.post(() -> { dlg.dismiss(); Ui.toast(a, "Update failed: " + why); });
+                    main.post(() -> { Ui.dismiss(dlg); Ui.toast(a, "Update failed: " + why); });
                     return;
                 }
             } finally {
                 if (committed && s != null) try { s.close(); } catch (Exception ignored) {}
             }
-            main.post(() -> { dlg.dismiss(); Ui.toast(a, "Tap Update on the next screen to finish."); });
+            main.post(() -> { Ui.dismiss(dlg); Ui.toast(a, "Tap Update on the next screen to finish."); });
         }, "update-download").start();
     }
 }

@@ -16,7 +16,8 @@ public class EditView extends View {
     public static final int OUTPUT = 0, CROP = 1, TAP = 2, BRUSH = 3, TEXT = 4;
 
     public interface Listener {
-        void cropChanged();
+        /** The finger just went down: a crop drag, brush stroke or caption move is starting. */
+        void dragStarted();
         void tapped(float nx, float ny);
         void brush(float nx, float ny, float radiusPx, int action);
         void textMoved(float nx, float ny);
@@ -139,6 +140,10 @@ public class EditView extends View {
                 brushX = x; brushY = y;
                 if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) brushX = -1;
                 float radiusPx = Ui.dp(getContext(), brushDp) / img.width() * shown.getWidth();
+                if (a == MotionEvent.ACTION_DOWN) listener.dragStarted();
+                // fast strokes arrive as several points in one event
+                for (int i = 0; i < e.getHistorySize(); i++)
+                    listener.brush(clamp((e.getHistoricalX(i) - img.left) / img.width()), clamp((e.getHistoricalY(i) - img.top) / img.height()), radiusPx, a);
                 listener.brush(nx, ny, radiusPx, a);
                 invalidate();
                 getParent().requestDisallowInterceptTouchEvent(a != MotionEvent.ACTION_UP);
@@ -146,6 +151,7 @@ public class EditView extends View {
             }
             case TEXT:
                 getParent().requestDisallowInterceptTouchEvent(e.getActionMasked() != MotionEvent.ACTION_UP);
+                if (e.getActionMasked() == MotionEvent.ACTION_DOWN) listener.dragStarted();
                 listener.textMoved(nx, ny);
                 return true;
         }
@@ -159,10 +165,15 @@ public class EditView extends View {
             case MotionEvent.ACTION_DOWN:
                 dragCorner = -1;
                 float[][] pts = {{r.left, r.top}, {r.right, r.top}, {r.left, r.bottom}, {r.right, r.bottom}};
-                for (int i = 0; i < 4; i++) if (Math.hypot(x - pts[i][0], y - pts[i][1]) < grab) { dragCorner = i; break; }
+                double best = grab;
+                for (int i = 0; i < 4; i++) { // the nearest corner, not just the first one in reach
+                    double dist = Math.hypot(x - pts[i][0], y - pts[i][1]);
+                    if (dist < best) { best = dist; dragCorner = i; }
+                }
                 if (dragCorner < 0 && r.contains(x, y)) dragCorner = 4;
                 lastX = x; lastY = y;
                 getParent().requestDisallowInterceptTouchEvent(true);
+                if (dragCorner >= 0) listener.dragStarted();
                 return dragCorner >= 0;
             case MotionEvent.ACTION_MOVE: {
                 if (dragCorner < 0) return false;
@@ -181,7 +192,6 @@ public class EditView extends View {
                     if (squareCrop) makeSquare(dragCorner);
                 }
                 invalidate();
-                listener.cropChanged();
                 return true;
             }
             case MotionEvent.ACTION_UP:

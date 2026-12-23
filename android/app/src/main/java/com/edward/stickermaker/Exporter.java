@@ -6,10 +6,15 @@ import android.graphics.BitmapFactory;
 import android.os.Build;
 
 import java.io.ByteArrayOutputStream;
+import java.io.Closeable;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.RandomAccessFile;
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.zip.Deflater;
+import java.util.zip.Inflater;
 
 /** Makes the final sticker file: 512 x 512 WebP, small enough for WhatsApp (100 KB still, 500 KB animated). */
 public final class Exporter {
@@ -45,7 +50,7 @@ public final class Exporter {
     }
 
     public static Result make(Source src, EditSpec s, byte[] brush, byte[] auto, Progress p) throws Exception {
-        return src.animated && s.end - s.start > 60 ? animated(src, s, p) : still(src, s, brush, auto, p);
+        return src.animated && s.end - s.start >= 20 ? animated(src, s, p) : still(src, s, brush, auto, p);
     }
 
     // ---------- still ----------
@@ -63,79 +68,194 @@ public final class Exporter {
                 if (best.length <= STILL_LIMIT) break;
             }
         }
+        for (int side = 320; best.length > STILL_LIMIT && side >= 160; side -= 80) { // extremely detailed: soften it a little
+            Bitmap soft = soften(b, side);
+            best = encode(soft, 30, false);
+            soft.recycle();
+        }
         if (best.length > STILL_LIMIT) throw new Exception("This picture is too detailed to fit WhatsApp's 100 KB limit, even at low quality.");
         r.webp = best;
         return r;
     }
 
-    // ---------- animated ----------
-
-    static Result animated(Source src, EditSpec s, Progress p) throws Exception {
-        long start = Math.max(0, s.start), end = Math.min(s.end, start + EditSpec.MAX_ANIM_MS);
-        long dur = Math.max(100, end - start);
-        int fps = 15;
-        int count = (int) Math.max(2, Math.min(150, dur * fps / 1000));
-        // render every frame once and keep it compressed (lossless) so size retries don't decode again
-        List<byte[]> frames = new ArrayList<>();
-        Bitmap first = null;
-        for (int i = 0; i < count; i++) {
-            long t = start + dur * i / count;
-            Bitmap b = renderFrame(src, s, null, null, t);
-            if (first == null) first = b.copy(Bitmap.Config.ARGB_8888, false);
-            ByteArrayOutputStream o = new ByteArrayOutputStream();
-            b.compress(Bitmap.CompressFormat.PNG, 100, o);
-            frames.add(o.toByteArray());
-            b.recycle();
-            p.update("Reading frames… " + (i + 1) + "/" + count, 5 + 45 * (i + 1) / count);
-        }
-        int frameMs = (int) (dur / count);
-        int[][] tries = {{80, 1}, {65, 1}, {50, 1}, {50, 2}, {40, 2}, {35, 3}, {30, 4}, {25, 5}, {20, 6}};
-        byte[] out = null;
-        for (int a = 0; a < tries.length; a++) {
-            p.update("Packing animation (try " + (a + 1) + ")…", 50 + 45 * a / tries.length);
-            out = pack(frames, tries[a][0], tries[a][1], frameMs);
-            if (out.length <= ANIM_LIMIT) break;
-        }
-        if (out == null || out.length > ANIM_LIMIT)
-            throw new Exception("Even squeezed, this animation is over WhatsApp's 500 KB limit. Trim it shorter or crop tighter and try again.");
-        Result r = new Result();
-        r.webp = out;
-        r.firstFrame = first;
-        r.animated = true;
-        return r;
+    /** Same size, less fine detail, so the file gets smaller. */
+    private static Bitmap soften(Bitmap b, int side) {
+        Bitmap small = Bitmap.createScaledBitmap(b, side, side, true);
+        Bitmap out = Bitmap.createScaledBitmap(small, b.getWidth(), b.getHeight(), true);
+        small.recycle();
+        return out;
     }
 
-    /** Packs every step-th frame; frames only store the part that changed since the last one. */
-    static byte[] pack(List<byte[]> frames, int quality, int step, int frameMs) {
-        WebpContainer.Writer w = new WebpContainer.Writer(Render.SIZE, Render.SIZE);
-        int n = Render.SIZE * Render.SIZE;
-        int[] prev = null, cur = new int[n];
-        byte[] pendBytes = null;
+    // ---------- animated ----------
+
+    /** Finished frames waiting to be packed: lightly compressed in a temporary file, so long clips don't fill the memory. */
+    private static final class FrameStore implements Closeable {
+        private final File file;
+        private final RandomAccessFile f;
+        private final List<long[]> at = new ArrayList<>();
+        private final ByteBuffer raw = ByteBuffer.allocate(Render.SIZE * Render.SIZE * 4);
+        private final byte[] buf = new byte[Render.SIZE * Render.SIZE * 4 + 65536];
+
+        FrameStore() throws Exception {
+            file = File.createTempFile("frames", ".tmp");
+            f = new RandomAccessFile(file, "rw");
+        }
+
+        int size() { return at.size(); }
+
+        void add(Bitmap b) throws Exception {
+            raw.rewind();
+            b.copyPixelsToBuffer(raw);
+            Deflater z = new Deflater(Deflater.BEST_SPEED);
+            z.setInput(raw.array());
+            z.finish();
+            long start = f.length();
+            f.seek(start);
+            while (!z.finished()) { int n = z.deflate(buf); f.write(buf, 0, n); }
+            z.end();
+            at.add(new long[]{start, f.length() - start});
+        }
+
+        Bitmap get(int i) throws Exception {
+            byte[] in = new byte[(int) at.get(i)[1]];
+            f.seek(at.get(i)[0]);
+            f.readFully(in);
+            Inflater z = new Inflater();
+            z.setInput(in);
+            int p = 0;
+            while (p < raw.capacity()) { int n = z.inflate(raw.array(), p, raw.capacity() - p); if (n <= 0) break; p += n; }
+            z.end();
+            raw.rewind();
+            Bitmap b = Bitmap.createBitmap(Render.SIZE, Render.SIZE, Bitmap.Config.ARGB_8888);
+            b.copyPixelsFromBuffer(raw);
+            return b;
+        }
+
+        @Override public void close() {
+            try { f.close(); } catch (Exception ignored) {}
+            file.delete();
+        }
+    }
+
+    private static final int MAX_FRAMES = 200;
+
+    /** When each sticker frame starts, plus the end time. GIFs and animated stickers keep their own timing. */
+    static long[] plan(Source src, long start, long end) {
+        List<Long> out = new ArrayList<>();
+        long[] own = src.frameTimes();
+        if (own != null) {
+            for (int gap = 30; ; gap += 10) {
+                out.clear();
+                out.add(start);
+                for (long t : own) if (t > start && t < end - 10 && t - out.get(out.size() - 1) >= gap) out.add(t);
+                if (out.size() <= MAX_FRAMES) break;
+            }
+        } else {
+            long dur = end - start;
+            int n = (int) Math.max(2, Math.min(MAX_FRAMES, dur * (dur <= 5000 ? 20 : 15) / 1000));
+            for (int i = 0; i < n; i++) out.add(start + dur * i / n);
+        }
+        out.add(end);
+        long[] a = new long[out.size()];
+        for (int i = 0; i < a.length; i++) a[i] = out.get(i);
+        return a;
+    }
+
+    /** {quality, use every n-th frame, soften to this size (0 = no)}, from best to smallest. */
+    private static final int[][] TRIES = {{82, 1, 0}, {70, 1, 0}, {58, 1, 0}, {45, 1, 0}, {55, 2, 0}, {42, 2, 0}, {30, 2, 0},
+            {40, 2, 320}, {40, 3, 320}, {30, 4, 320}, {20, 5, 256}, {10, 8, 200}};
+
+    static Result animated(Source src, EditSpec s, Progress p) throws Exception {
+        long start = Math.max(0, s.start), end = Math.min(src.durationMs, Math.min(s.end, start + EditSpec.MAX_ANIM_MS));
+        long[] times = plan(src, start, Math.max(end, start + 20));
+        int count = times.length - 1;
+        Bitmap first = null, best = null;
+        try (FrameStore frames = new FrameStore()) {
+            for (int i = 0; i < count; i++) {
+                Bitmap b = renderFrame(src, s, null, null, times[i]);
+                if (first == null) first = b.copy(Bitmap.Config.ARGB_8888, false);
+                if (best == null && !nearlyEmpty(b)) best = b.copy(Bitmap.Config.ARGB_8888, false); // for the small picture in lists
+                frames.add(b);
+                b.recycle();
+                p.update("Reading frames… " + (i + 1) + "/" + count, 5 + 45 * (i + 1) / count);
+            }
+            byte[] out = null;
+            int from = -1;
+            for (int a = 0; a < TRIES.length; ) {
+                p.update("Making it small enough for WhatsApp…", 50 + 45 * a / TRIES.length);
+                double[] over = new double[1];
+                byte[] got = pack(frames, times, TRIES[a], over);
+                if (got != null) {
+                    out = got;
+                    // jumped several steps and landed far below the limit: the step before looks better, see if it fits too
+                    if (a - from > 1 && got.length < ANIM_LIMIT * 7 / 10) {
+                        byte[] nicer = pack(frames, times, TRIES[a - 1], over);
+                        if (nicer != null) out = nicer;
+                    }
+                    break;
+                }
+                from = a;
+                int jump = over[0] > 5 ? 5 : over[0] > 3 ? 4 : over[0] > 2 ? 3 : over[0] > 1.5 ? 2 : 1;
+                a = a == TRIES.length - 1 ? TRIES.length : Math.min(TRIES.length - 1, a + jump);
+            }
+            if (out == null)
+                throw new Exception("Even squeezed, this animation is over WhatsApp's 500 KB limit. Trim it shorter or crop tighter and try again.");
+            Result r = new Result();
+            r.webp = out;
+            r.firstFrame = best != null ? best : first;
+            r.animated = true;
+            return r;
+        }
+    }
+
+    /** True if almost everything is see-through (some stickers start on a blank frame). */
+    private static boolean nearlyEmpty(Bitmap b) {
+        int seen = 0;
+        for (int y = 4; y < b.getHeight(); y += 8) for (int x = 4; x < b.getWidth(); x += 8) if ((b.getPixel(x, y) >>> 24) > 40) seen++;
+        return seen < 40; // of 4096 spots
+    }
+
+    /**
+     * Packs the frames; each one only stores the part that changed since the last. Returns null if it goes over
+     * WhatsApp's limit, with over[0] = roughly how many times too big it would be.
+     */
+    static byte[] pack(FrameStore frames, long[] times, int[] how, double[] over) throws Exception {
+        final int S = Render.SIZE, quality = how[0], step = how[1], soft = how[2], count = frames.size();
+        WebpContainer.Writer w = new WebpContainer.Writer(S, S);
+        int[] prev = null, cur = new int[S * S];
+        byte[] pend = null;
         int px = 0, py = 0, pw = 0, ph = 0, pendDur = 0;
-        for (int i = 0; i < frames.size(); i += step) {
-            byte[] png = frames.get(i);
-            Bitmap b = BitmapFactory.decodeByteArray(png, 0, png.length);
-            b.getPixels(cur, 0, Render.SIZE, 0, 0, Render.SIZE, Render.SIZE);
-            int d = frameMs * Math.min(step, frames.size() - i);
-            int[] r = prev == null ? new int[]{0, 0, Render.SIZE, Render.SIZE} : changed(prev, cur);
+        for (int i = 0; i < count; i += step) {
+            Bitmap b = frames.get(i);
+            if (soft > 0) { Bitmap x = soften(b, soft); b.recycle(); b = x; }
+            b.getPixels(cur, 0, S, 0, 0, S, S);
+            int d = (int) (times[Math.min(count, i + step)] - times[i]);
+            int[] r = prev == null ? new int[]{0, 0, S, S} : changed(prev, cur);
             if (r == null) { pendDur += d; b.recycle(); continue; } // nothing moved: show the last frame longer
-            if (pendBytes != null) w.add(pendBytes, px, py, pw, ph, pendDur, true, false);
+            if (pend != null) w.add(pend, px, py, pw, ph, pendDur, true, false);
             px = r[0] & ~1; py = r[1] & ~1;
             pw = r[2] - px; ph = r[3] - py;
-            Bitmap part = (px == 0 && py == 0 && pw == Render.SIZE && ph == Render.SIZE) ? b : Bitmap.createBitmap(b, px, py, pw, ph);
-            pendBytes = encode(part, quality, false);
+            Bitmap part = pw == S && ph == S ? b : Bitmap.createBitmap(b, px, py, pw, ph);
+            pend = encode(part, quality, false);
             pendDur = d;
             if (part != b) part.recycle();
             b.recycle();
-            if (prev == null) prev = new int[n];
-            System.arraycopy(cur, 0, prev, 0, n);
+            if (w.size() + pend.length > ANIM_LIMIT) {
+                over[0] = (w.size() + pend.length) / (double) ANIM_LIMIT * count / Math.min(count, i + step);
+                return null;
+            }
+            if (prev == null) prev = new int[S * S];
+            System.arraycopy(cur, 0, prev, 0, prev.length);
         }
-        if (pendBytes != null) w.add(pendBytes, px, py, pw, ph, pendDur, true, false);
-        if (w.frameCount() == 1) { // WhatsApp wants real animations: repeat the single frame
-            // (only happens if every frame was identical)
-            w.add(pendBytes, px, py, pw, ph, pendDur, true, false);
+        if (w.frameCount() == 0) { // nothing moves at all, but WhatsApp wants at least two frames: show the same one twice
+            int half = Math.max(10, pendDur / 2);
+            w.add(pend, px, py, pw, ph, half, true, false);
+            pendDur = Math.max(10, pendDur - half);
         }
-        return w.finish();
+        w.add(pend, px, py, pw, ph, pendDur, true, false);
+        byte[] out = w.finish();
+        if (out.length > ANIM_LIMIT) { over[0] = out.length / (double) ANIM_LIMIT; return null; }
+        return out;
     }
 
     /** Box around the pixels that changed noticeably, or null if none did: {left, top, right, bottom}. */

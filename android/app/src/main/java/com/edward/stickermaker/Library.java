@@ -9,10 +9,13 @@ import android.provider.OpenableColumns;
 import android.webkit.MimeTypeMap;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.List;
 
 /** Bringing files in, and saving finished stickers into the library. */
 public final class Library {
@@ -56,9 +59,11 @@ public final class Library {
         return inc;
     }
 
+    /** Camera- and download-style names (IMG_2024, sticker 12, long codes) say nothing, so they become blank. */
     static String cleanName(String n) {
         n = n.replaceAll("[_\\-]+", " ").replaceAll("\\s+", " ").trim();
-        if (n.matches("(?i)(img|vid|image|video|sticker|tiktok|screenshot|download)?\\s*\\d*.*") && n.replaceAll("[^a-zA-Z]", "").length() < 4) n = "";
+        String rest = n.replaceAll("(?i)\\b(img|vid|image|video|sticker|tiktok|screenshot|download|gif|wa|com|ss|zhiliaoapp|musically|mmexport)\\b", "");
+        if (rest.replaceAll("[^\\p{L}]", "").length() < 3 || rest.trim().matches("(?i)[0-9a-f ]{12,}")) return "";
         return n.length() > 40 ? n.substring(0, 40) : n;
     }
 
@@ -70,6 +75,48 @@ public final class Library {
         inc.phash = Source.pictureHash(f);
         f.recycle();
         return s;
+    }
+
+    /** Which version of the sticker-making code this is. 2 = GIFs without colour flashes. */
+    public static final int ENGINE = 2;
+
+    /** Moving stickers made from GIFs by the first version, which could flash green. */
+    public static List<Store.Sticker> needRepair(Context c) {
+        Store st = Store.get(c);
+        List<Store.Sticker> out = new ArrayList<>();
+        synchronized (st) {
+            for (Store.Sticker s : st.stickers)
+                if (s.engine < ENGINE && s.animated && isGif(st.sourceFile(s.id, s.srcExt))) out.add(s);
+        }
+        return out;
+    }
+
+    private static boolean isGif(File f) {
+        try (FileInputStream in = new FileInputStream(f)) { return in.read() == 'G' && in.read() == 'I' && in.read() == 'F'; }
+        catch (Exception e) { return false; }
+    }
+
+    /** Makes the sticker again from its original file, with the same crop, trim, background and caption. */
+    public static void repair(Context c, Store.Sticker s) throws Exception {
+        Store st = Store.get(c);
+        Incoming inc = new Incoming();
+        inc.ext = s.srcExt;
+        inc.file = st.sourceFile(s.id, s.srcExt);
+        Source src = Source.open(inc.file);
+        try {
+            EditSpec spec = EditSpec.load(st.specFile(s.id));
+            if (spec == null) spec = defaultSpec(src);
+            fixTimes(spec, src);
+            Exporter.Result r = Exporter.make(src, spec, null, null, (w, p) -> {});
+            save(c, s.id, inc, spec, null, null, src.width, src.height, r);
+        } finally { src.close(); }
+    }
+
+    /** Keeps saved trim points inside the clip (its length can be read slightly differently by newer versions). */
+    public static void fixTimes(EditSpec e, Source s) {
+        if (!s.animated) return;
+        e.end = Math.min(e.end, s.durationMs);
+        if (e.end - e.start < 20) { e.start = 0; e.end = Math.min(s.durationMs, EditSpec.MAX_ANIM_MS); }
     }
 
     public static EditSpec defaultSpec(Source s) {
@@ -98,6 +145,7 @@ public final class Library {
         boolean wasAnimated = s.animated;
         s.animated = r.animated;
         s.size = r.webp.length;
+        s.engine = ENGINE;
         Exporter.write(st.stickerFile(s.id), r.webp);
         Exporter.savePng(st.thumbFile(s.id), r.firstFrame, 256);
         File keep = st.sourceFile(s.id, s.srcExt);
@@ -116,15 +164,17 @@ public final class Library {
             }
             st.save();
         }
+        Thumbs.forget(s.id);
         return s;
     }
 
-    /** Import with no editing: fit to 512, keep everything. Returns null if it was a duplicate (and skipDupes). */
-    public static Store.Sticker quick(Context c, Uri uri, boolean skipDupes) throws Exception {
+    /** Import with no editing: fit to 512, keep everything. Returns null if you already have this exact file. */
+    public static Store.Sticker quick(Context c, Uri uri) throws Exception {
         Incoming inc = copyIn(c, uri);
-        Source src = open(inc);
+        if (Store.get(c).findSameFile(inc.sha) != null) { inc.file.delete(); return null; }
+        Source src;
+        try { src = open(inc); } catch (Throwable e) { inc.file.delete(); throw e; }
         try {
-            if (skipDupes && Store.get(c).findDuplicate(inc.sha, inc.phash, inc.animated, "") != null) return null;
             EditSpec spec = defaultSpec(src);
             Exporter.Result r = Exporter.make(src, spec, null, null, (w, p) -> {});
             return save(c, null, inc, spec, null, null, src.width, src.height, r);

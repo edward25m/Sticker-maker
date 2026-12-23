@@ -46,6 +46,7 @@ public class PackActivity extends Activity {
 
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (pack == null) return;
         if (req == Apps.REQ_WHATSAPP) Apps.whatsAppResult(this, res, data);
         build();
     }
@@ -82,7 +83,7 @@ public class PackActivity extends Activity {
         // WhatsApp status is checked in the background (asks WhatsApp)
         new Thread(() -> {
             boolean in = Apps.inWhatsApp(this, pack.id);
-            runOnUiThread(() -> { if (in) status.setText(status.getText() + " · ✓ in WhatsApp"); });
+            runOnUiThread(() -> { if (in && !Ui.gone(this)) status.setText(status.getText() + " · ✓ in WhatsApp"); });
         }).start();
 
         LinearLayout actions = Ui.hbox(this);

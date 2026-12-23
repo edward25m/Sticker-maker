@@ -21,10 +21,11 @@ public final class Store {
         public String id, name = "", emojis = "😀", sha = "", srcExt = "";
         public boolean animated, fav;
         public long phash, created, size;
+        public int engine; // which version of the sticker-making code made the file
 
         JSONObject json() throws Exception {
             return new JSONObject().put("id", id).put("name", name).put("emojis", emojis).put("sha", sha).put("srcExt", srcExt)
-                    .put("animated", animated).put("fav", fav).put("phash", phash).put("created", created).put("size", size);
+                    .put("animated", animated).put("fav", fav).put("phash", phash).put("created", created).put("size", size).put("engine", engine);
         }
 
         static Sticker from(JSONObject j) {
@@ -39,6 +40,7 @@ public final class Store {
             s.phash = j.optLong("phash");
             s.created = j.optLong("created");
             s.size = j.optLong("size");
+            s.engine = j.optInt("engine");
             return s;
         }
 
@@ -96,9 +98,6 @@ public final class Store {
         return inst;
     }
 
-    /** Re-reads everything from disk (used after restoring a backup). */
-    public static synchronized void reload(Context c) { inst = new Store(c); }
-
     // ---------- files ----------
 
     public File root() { return dir; }
@@ -113,10 +112,16 @@ public final class Store {
     // ---------- load / save ----------
 
     private synchronized void load() {
+        File f = new File(dir, "library.json"), bak = new File(dir, "library.bak.json");
+        if (read(f)) return;
+        if (f.exists()) f.renameTo(new File(dir, "library.damaged.json")); // never overwrite a list we couldn't read
+        read(bak);
+    }
+
+    private boolean read(File f) {
         stickers.clear();
         packs.clear();
-        File f = new File(dir, "library.json");
-        if (!f.exists()) return;
+        if (!f.exists()) return false;
         try {
             JSONObject j = new JSONObject(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8));
             publisher = j.optString("publisher", "Me");
@@ -124,7 +129,12 @@ public final class Store {
             for (int i = 0; s != null && i < s.length(); i++) stickers.add(Sticker.from(s.getJSONObject(i)));
             JSONArray p = j.optJSONArray("packs");
             for (int i = 0; p != null && i < p.length(); i++) packs.add(Pack.from(p.getJSONObject(i)));
-        } catch (Exception ignored) {}
+            return true;
+        } catch (Exception e) {
+            stickers.clear();
+            packs.clear();
+            return false;
+        }
     }
 
     public synchronized void save() {
@@ -134,11 +144,14 @@ public final class Store {
             JSONArray p = new JSONArray();
             for (Pack x : packs) p.put(x.json());
             String text = new JSONObject().put("publisher", publisher).put("stickers", s).put("packs", p).toString();
-            File tmp = new File(dir, "library.json.tmp");
-            try (FileOutputStream o = new FileOutputStream(tmp)) { o.write(text.getBytes(StandardCharsets.UTF_8)); }
-            File f = new File(dir, "library.json");
-            if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f); }
-        } catch (Exception ignored) {}
+            File tmp = new File(dir, "library.json.tmp"), f = new File(dir, "library.json");
+            try (FileOutputStream o = new FileOutputStream(tmp)) {
+                o.write(text.getBytes(StandardCharsets.UTF_8));
+                o.getFD().sync(); // really on disk before it replaces the old list
+            }
+            if (f.exists()) Files.copy(f.toPath(), new File(dir, "library.bak.json").toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            Files.move(tmp.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        } catch (Exception e) { android.util.Log.e("StickerMaker", "couldn't save the library", e); }
     }
 
     // ---------- lookups ----------
@@ -224,12 +237,18 @@ public final class Store {
         save();
     }
 
+    /** A sticker made from exactly the same file. */
+    public synchronized Sticker findSameFile(String sha) {
+        for (Sticker s : stickers) if (!sha.isEmpty() && sha.equals(s.sha)) return s;
+        return null;
+    }
+
     /** A sticker that looks like this one (same file, or almost the same picture). */
     public synchronized Sticker findDuplicate(String sha, long phash, boolean animated, String ignoreId) {
         for (Sticker s : stickers) {
             if (s.id.equals(ignoreId)) continue;
             if (!sha.isEmpty() && sha.equals(s.sha)) return s;
-            if (s.animated == animated && s.phash != 0 && phash != 0 && Long.bitCount(s.phash ^ phash) <= 4) return s;
+            if (s.animated == animated && Source.usefulHash(s.phash) && Source.usefulHash(phash) && Long.bitCount(s.phash ^ phash) <= 4) return s;
         }
         return null;
     }

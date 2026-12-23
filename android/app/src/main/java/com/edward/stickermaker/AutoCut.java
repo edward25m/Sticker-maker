@@ -43,11 +43,17 @@ public final class AutoCut {
         float[] conf = new float[mw * mh];
         buf.asFloatBuffer().get(conf);
         byte[] out = new byte[w * h];
+        // blend between the model's (smaller) grid points, otherwise edges come out as little steps
         for (int y = 0; y < h; y++) {
-            int my = Math.min(mh - 1, y * mh / h);
+            float fy = Math.max(0, Math.min(mh - 1, (y + 0.5f) * mh / h - 0.5f));
+            int y0 = (int) fy, y1 = Math.min(mh - 1, y0 + 1);
+            float ty = fy - y0;
             for (int x = 0; x < w; x++) {
-                int mx = Math.min(mw - 1, x * mw / w);
-                float c = conf[my * mw + mx];
+                float fx = Math.max(0, Math.min(mw - 1, (x + 0.5f) * mw / w - 0.5f));
+                int x0 = (int) fx, x1 = Math.min(mw - 1, x0 + 1);
+                float tx = fx - x0;
+                float c = (conf[y0 * mw + x0] * (1 - tx) + conf[y0 * mw + x1] * tx) * (1 - ty)
+                        + (conf[y1 * mw + x0] * (1 - tx) + conf[y1 * mw + x1] * tx) * ty;
                 float a = c < 0.35f ? 0f : c > 0.65f ? 1f : (c - 0.35f) / 0.3f;
                 out[y * w + x] = (byte) Math.round(a * 255);
             }

@@ -44,7 +44,7 @@ public class StickerProvider extends ContentProvider {
                 Store.Pack p = seg.size() >= 2 ? store().pack(seg.get(1)) : null;
                 MatrixCursor c = new MatrixCursor(new String[]{"sticker_file_name", "sticker_emoji", "sticker_accessibility_text"});
                 if (p != null) for (Store.Sticker s : store().stickersOf(p))
-                    c.addRow(new Object[]{s.id + ".webp", String.join(",", s.emojiList()), s.name.isEmpty() ? "sticker" : s.name});
+                    c.addRow(new Object[]{s.id + ".webp", String.join(",", s.emojiList()), s.name.isEmpty() ? "sticker" : cut(s.name, 120)});
                 return c;
             }
             case "share": {
@@ -57,6 +57,9 @@ public class StickerProvider extends ContentProvider {
         return null;
     }
 
+    /** WhatsApp refuses names over about 125 letters. */
+    private static String cut(String s, int max) { return s.length() > max ? s.substring(0, max) : s; }
+
     private Cursor packCursor(List<Store.Pack> packs) {
         MatrixCursor c = new MatrixCursor(new String[]{
                 "sticker_pack_identifier", "sticker_pack_name", "sticker_pack_publisher", "sticker_pack_icon",
@@ -64,7 +67,7 @@ public class StickerProvider extends ContentProvider {
                 "sticker_pack_publisher_website", "sticker_pack_privacy_policy_website", "sticker_pack_license_agreement_website",
                 "image_data_version", "whatsapp_will_not_cache_stickers", "animated_sticker_pack"});
         for (Store.Pack p : packs) {
-            c.addRow(new Object[]{p.id, p.name, p.publisher.isEmpty() ? "Me" : p.publisher, "tray_" + p.id + ".png",
+            c.addRow(new Object[]{p.id, cut(p.name, 120), p.publisher.isEmpty() ? "Me" : cut(p.publisher, 120), "tray_" + p.id + ".png",
                     "", "", "", "", "", "", String.valueOf(p.version), 0, p.animated ? 1 : 0});
         }
         return c;

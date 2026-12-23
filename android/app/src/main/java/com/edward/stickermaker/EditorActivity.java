@@ -49,6 +49,9 @@ public class EditorActivity extends Activity implements EditView.Listener {
     private int tab = TAB_CROP, tool = TOOL_AREA, keysVersion;
     private long previewMs;
     private boolean playing, ready;
+    private String original = ""; // the edits as first opened, to know if anything changed
+    private TextView playBtn;
+    private Runnable renderJob;
     private final ArrayDeque<Object[]> undo = new ArrayDeque<>();
 
     // worker-side cache
@@ -79,6 +82,9 @@ public class EditorActivity extends Activity implements EditView.Listener {
         thread.quitSafely();
     }
 
+    /** Runs on the screen's thread, unless the screen has been closed meanwhile. */
+    private void ui(Runnable r) { main.post(() -> { if (!Ui.gone(this)) r.run(); }); }
+
     // ---------- loading ----------
 
     private void load(Uri uri) {
@@ -97,6 +103,7 @@ public class EditorActivity extends Activity implements EditView.Listener {
                 inc.animated = src.animated;
                 EditSpec saved = EditSpec.load(st.specFile(s.id));
                 spec = saved != null ? saved : Library.defaultSpec(src);
+                Library.fixTimes(spec, src);
                 brush = EditSpec.loadMask(st.maskFile(s.id, "brush"), src.width, src.height);
                 auto = EditSpec.loadMask(st.maskFile(s.id, "auto"), src.width, src.height);
                 if (auto == null) spec.auto = false;
@@ -107,8 +114,9 @@ public class EditorActivity extends Activity implements EditView.Listener {
                 spec = Library.defaultSpec(src);
             }
             previewMs = spec.start;
+            original = spec.json().toString();
             Store.Sticker dup = editId == null ? st.findDuplicate(inc.sha, inc.phash, inc.animated, "") : null;
-            main.post(() -> {
+            ui(() -> {
                 ready = true;
                 view.setSpec(spec);
                 showTab(TAB_CROP);
@@ -116,7 +124,7 @@ public class EditorActivity extends Activity implements EditView.Listener {
             });
         } catch (Throwable e) {
             String why = e instanceof OutOfMemoryError ? "This file is too big to open." : e.getMessage();
-            main.post(() -> {
+            ui(() -> {
                 new AlertDialog.Builder(this).setTitle("Couldn't open").setMessage(why == null ? "Unknown problem." : why)
                         .setPositiveButton("OK", (d, w) -> finish()).setOnCancelListener(d -> finish()).show();
             });
@@ -175,20 +183,27 @@ public class EditorActivity extends Activity implements EditView.Listener {
     @Override public void onBackPressed() { confirmLeave(); }
 
     private void confirmLeave() {
-        if (!ready || (undo.isEmpty() && editId != null)) { finish(); return; }
-        new AlertDialog.Builder(this).setMessage("Leave without saving this sticker?")
+        if (!ready || (editId != null && !changed())) { finish(); return; }
+        new AlertDialog.Builder(this).setMessage(editId != null ? "Leave without saving your changes?" : "Leave without saving this sticker?")
                 .setPositiveButton("Leave", (d, w) -> finish()).setNegativeButton("Stay", null).show();
+    }
+
+    private boolean changed() {
+        try { return !undo.isEmpty() || !spec.json().toString().equals(original); } catch (Exception e) { return true; }
     }
 
     private void showTab(int t) {
         tab = t;
-        playing = false;
         tabsRow.removeAllViews();
         String[] names = {"Crop", "Trim", "Background", "Text"};
         for (int i = 0; i < names.length; i++) {
             if (i == TAB_TRIM && !src.animated) continue;
             final int k = i;
             tabsRow.addView(Ui.chip(this, names[i], i == t, v -> showTab(k)), Ui.margins(Ui.lp(-2, -2), this, 0, 0, 8, 0));
+        }
+        if (src.animated) {
+            playBtn = Ui.chip(this, playing ? "❚❚ Pause" : "▶ Play", playing, v -> { setPlaying(!playing); showTab(tab); });
+            tabsRow.addView(playBtn, Ui.lp(-2, -2));
         }
         panel.removeAllViews();
         if (t == TAB_CROP) cropPanel();
@@ -255,11 +270,9 @@ public class EditorActivity extends Activity implements EditView.Listener {
         addChip(r, "Reset", false, v -> { pushUndo(); spec.left = spec.top = 0; spec.right = spec.bottom = 1; showTab(TAB_CROP); });
     }
 
-    private boolean squareCrop, cropUndoPushed;
+    private boolean squareCrop;
 
-    @Override public void cropChanged() {
-        if (!cropUndoPushed) { pushUndo(); cropUndoPushed = true; main.postDelayed(() -> cropUndoPushed = false, 800); }
-    }
+    @Override public void dragStarted() { pushUndo(); }
 
     // ---------- trim ----------
 
@@ -270,19 +283,21 @@ public class EditorActivity extends Activity implements EditView.Listener {
         hint("Choose the part to keep. WhatsApp allows up to 10 seconds per animated sticker.");
         trimLabel = Ui.bold(this, "", 15, Ui.TEXT);
         panel.addView(trimLabel);
-        int steps = (int) Math.max(1, src.durationMs / 50);
+        int steps = (int) Math.max(1, (src.durationMs + 49) / 50);
         SeekBar[] bars = new SeekBar[2];
         bars[0] = slider("Start", steps, (int) (spec.start / 50), onChange(p -> {
-            spec.start = p * 50L;
+            stopPlaying();
+            spec.start = Math.max(0, Math.min(p * 50L, src.durationMs - 200));
             if (spec.end - spec.start < 200) spec.end = Math.min(src.durationMs, spec.start + 200);
             if (spec.end - spec.start > EditSpec.MAX_ANIM_MS) spec.end = spec.start + EditSpec.MAX_ANIM_MS;
-            bars[1].setProgress((int) (spec.end / 50));
+            bars[1].setProgress((int) ((spec.end + 49) / 50));
             previewMs = spec.start;
             updateTrimLabel();
             render();
         }, this::pushUndo));
-        bars[1] = slider("End", steps, (int) (spec.end / 50), onChange(p -> {
-            spec.end = Math.max(p * 50L, 0);
+        bars[1] = slider("End", steps, (int) ((spec.end + 49) / 50), onChange(p -> {
+            stopPlaying();
+            spec.end = Math.min(src.durationMs, Math.max(p * 50L, 200));
             if (spec.end - spec.start < 200) spec.start = Math.max(0, spec.end - 200);
             if (spec.end - spec.start > EditSpec.MAX_ANIM_MS) spec.start = spec.end - EditSpec.MAX_ANIM_MS;
             bars[0].setProgress((int) (spec.start / 50));
@@ -292,7 +307,6 @@ public class EditorActivity extends Activity implements EditView.Listener {
         }, this::pushUndo));
         updateTrimLabel();
         LinearLayout r = row();
-        addChip(r, "▶  Play preview", false, v -> togglePlay((TextView) v));
         addChip(r, "Keep all", false, v -> {
             pushUndo();
             spec.start = 0;
@@ -306,18 +320,32 @@ public class EditorActivity extends Activity implements EditView.Listener {
                 spec.start / 1000f, spec.end / 1000f, (spec.end - spec.start) / 1000f));
     }
 
-    private void togglePlay(TextView btn) {
-        playing = !playing;
-        btn.setText(playing ? "❚❚  Pause" : "▶  Play preview");
-        if (playing) { previewMs = spec.start; tick(); }
+    private int playRound; // so an old play loop can't run on next to a new one
+
+    private void setPlaying(boolean on) {
+        playing = on;
+        previewMs = spec.start;
+        playRound++;
+        if (on) tick(playRound);
     }
 
-    private void tick() {
-        if (!playing || isFinishing()) return;
-        previewMs += 100;
-        if (previewMs >= spec.end) previewMs = spec.start;
-        render();
-        main.postDelayed(this::tick, 100);
+    private void stopPlaying() {
+        if (!playing) return;
+        playing = false;
+        if (playBtn != null) playBtn.setText("▶ Play");
+    }
+
+    /** Shows the next frame, waits as long as that frame should stay up, and goes round again. */
+    private void tick(int round) {
+        if (!playing || round != playRound || Ui.gone(this)) return;
+        if (previewMs >= spec.end || previewMs < spec.start) previewMs = spec.start;
+        long began = android.os.SystemClock.uptimeMillis(), next = src.nextTime(previewMs);
+        long hold = Math.max(20, Math.min(next, spec.end) - previewMs);
+        draw(() -> main.postDelayed(() -> {
+            if (!playing || round != playRound) return;
+            previewMs = next;
+            tick(round);
+        }, Math.max(1, hold - (android.os.SystemClock.uptimeMillis() - began))));
     }
 
     // ---------- background ----------
@@ -339,6 +367,9 @@ public class EditorActivity extends Activity implements EditView.Listener {
                 keysVersion++;
                 showTab(TAB_BG);
             });
+        }
+        else if (!spec.keys.isEmpty()) {
+            addChip(row(), "Clear background edits", false, v -> { pushUndo(); spec.keys.clear(); keysVersion++; showTab(TAB_BG); });
         }
         LinearLayout r = row();
         addChip(r, "Tap a colour: area", tool == TOOL_AREA, v -> { tool = TOOL_AREA; showTab(TAB_BG); });
@@ -376,8 +407,9 @@ public class EditorActivity extends Activity implements EditView.Listener {
         Ui.toast(this, "Finding the person…");
         work.post(() -> {
             Bitmap f = baseFrame != null ? baseFrame.copy(Bitmap.Config.ARGB_8888, false) : null;
-            if (f == null) return;
-            main.post(() -> AutoCut.run(f, (mask, err) -> {
+            if (f == null) return; // nothing on screen yet
+            ui(() -> AutoCut.run(f, (mask, err) -> {
+                if (Ui.gone(this)) return;
                 if (mask == null) { Ui.toast(this, err); return; }
                 pushUndo();
                 auto = mask;
@@ -394,7 +426,7 @@ public class EditorActivity extends Activity implements EditView.Listener {
             int x = Math.round(nx * (baseFrame.getWidth() - 1)), y = Math.round(ny * (baseFrame.getHeight() - 1));
             int shownPx = keyed[y * baseFrame.getWidth() + x];
             int color = baseFrame.getPixel(x, y);
-            main.post(() -> {
+            ui(() -> {
                 if ((shownPx >>> 24) == 0 && tool == TOOL_AREA) { Ui.toast(this, "That spot is already see-through."); return; }
                 pushUndo();
                 EditSpec.Key k = new EditSpec.Key();
@@ -408,18 +440,27 @@ public class EditorActivity extends Activity implements EditView.Listener {
         });
     }
 
+    private int strokeX, strokeY;
+
     @Override public void brush(float nx, float ny, float radiusPx, int action) {
         if (src.animated) return;
-        if (action == MotionEvent.ACTION_DOWN) pushUndo();
-        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) return;
+        if (action == MotionEvent.ACTION_CANCEL) return;
         int w = src.width, h = src.height;
         if (brush == null) { brush = new byte[w * h]; Arrays.fill(brush, Render.BRUSH_NEUTRAL); }
         byte val = tool == TOOL_ERASE ? Render.BRUSH_ERASE : Render.BRUSH_KEEP;
         int cx = Math.round(nx * (w - 1)), cy = Math.round(ny * (h - 1));
         int rad = Math.max(1, Math.round(radiusPx)), r2 = rad * rad;
-        for (int y = Math.max(0, cy - rad); y <= Math.min(h - 1, cy + rad); y++)
-            for (int x = Math.max(0, cx - rad); x <= Math.min(w - 1, cx + rad); x++)
-                if ((x - cx) * (x - cx) + (y - cy) * (y - cy) <= r2) brush[y * w + x] = val;
+        // fill the gap since the last point, so a quick stroke is one line and not a row of dots
+        if (action == MotionEvent.ACTION_DOWN) { strokeX = cx; strokeY = cy; }
+        int n = Math.max(1, (int) Math.ceil(Math.hypot(cx - strokeX, cy - strokeY) / Math.max(1, rad / 3f)));
+        for (int k = 1; k <= n; k++) {
+            int dx = strokeX + (cx - strokeX) * k / n, dy = strokeY + (cy - strokeY) * k / n;
+            for (int y = Math.max(0, dy - rad); y <= Math.min(h - 1, dy + rad); y++)
+                for (int x = Math.max(0, dx - rad); x <= Math.min(w - 1, dx + rad); x++)
+                    if ((x - dx) * (x - dx) + (y - dy) * (y - dy) <= r2) brush[y * w + x] = val;
+        }
+        strokeX = cx;
+        strokeY = cy;
         render();
     }
 
@@ -436,7 +477,8 @@ public class EditorActivity extends Activity implements EditView.Listener {
         et.setBackground(Ui.card(this));
         et.setPadding(Ui.dp(this, 14), Ui.dp(this, 12), Ui.dp(this, 14), Ui.dp(this, 12));
         et.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            private boolean noted;
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { if (!noted) { noted = true; pushUndo(); } }
             @Override public void onTextChanged(CharSequence s, int a, int b, int c) {}
             @Override public void afterTextChanged(Editable e) { spec.text = e.toString(); render(); }
         });
@@ -490,15 +532,18 @@ public class EditorActivity extends Activity implements EditView.Listener {
 
     // ---------- preview rendering (on the worker thread, newest request wins) ----------
 
-    private void render() {
+    /** Redraws after an edit. While playing, the next frame picks the change up anyway. */
+    private void render() { if (!playing) draw(null); }
+
+    private void draw(Runnable then) {
         if (!ready) return;
         final EditSpec s = spec.copy();
         final long t = previewMs;
         final int kv = keysVersion;
         final byte[] br = brush, au = auto;
         final boolean output = view.mode() == EditView.OUTPUT || view.mode() == EditView.TEXT;
-        work.removeCallbacksAndMessages(null);
-        work.post(() -> {
+        if (renderJob != null) work.removeCallbacks(renderJob); // only older redraws: taps and other jobs stay in line
+        renderJob = () -> {
             try {
                 if (baseFrame == null || baseTime != t) {
                     Bitmap nf = src.frameAt(t);
@@ -529,18 +574,19 @@ public class EditorActivity extends Activity implements EditView.Listener {
                 }
                 Bitmap full = Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888);
                 Bitmap shown = output ? Render.toSticker(full, s) : full;
-                main.post(() -> view.show(shown));
+                ui(() -> { view.show(shown); if (then != null) then.run(); });
             } catch (Throwable e) {
-                main.post(() -> view.setMessage("Preview failed"));
+                ui(() -> { stopPlaying(); view.setMessage("Preview failed"); });
             }
-        });
+        };
+        work.post(renderJob);
     }
 
     // ---------- saving ----------
 
     private void askSave() {
         if (!ready) return;
-        playing = false;
+        stopPlaying();
         Store.Sticker existing = editId == null ? null : Store.get(this).sticker(editId);
         LinearLayout box = Ui.vbox(this);
         int p = Ui.dp(this, 20);
@@ -570,23 +616,22 @@ public class EditorActivity extends Activity implements EditView.Listener {
         final EditSpec s = spec.copy();
         final byte[] br = brush == null ? null : brush.clone();
         final byte[] au = s.auto ? auto : null;
-        work.removeCallbacksAndMessages(null);
         work.post(() -> {
             try {
-                Exporter.Result r = Exporter.make(src, s, br, au, (what, pct) -> main.post(() -> { label.setText(what); bar.setProgress(pct); }));
+                Exporter.Result r = Exporter.make(src, s, br, au, (what, pct) -> ui(() -> { label.setText(what); bar.setProgress(pct); }));
                 Store.Sticker st = Library.save(this, editId, inc, s, br, s.auto ? auto : null, src.width, src.height, r);
                 st.name = name;
                 st.emojis = emojis;
                 Store.get(this).save();
-                main.post(() -> {
-                    dlg.dismiss();
+                ui(() -> {
+                    Ui.dismiss(dlg);
                     afterSave(st);
                 });
             } catch (Throwable e) {
                 String why = e instanceof OutOfMemoryError ? "Ran out of memory. Trim it shorter and try again." : e.getMessage();
-                main.post(() -> {
-                    dlg.dismiss();
-                    new AlertDialog.Builder(this).setTitle("Couldn't save").setMessage(why).setPositiveButton("OK", null).show();
+                ui(() -> {
+                    Ui.dismiss(dlg);
+                    new AlertDialog.Builder(this).setTitle("Couldn't save").setMessage(why == null ? "Something went wrong. Please try again." : why).setPositiveButton("OK", null).show();
                 });
             }
         });

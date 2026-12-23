@@ -75,7 +75,7 @@ public final class Backup {
             JSONArray ss = j.optJSONArray("stickers");
             for (int i = 0; ss != null && i < ss.length(); i++) {
                 Store.Sticker s = Store.Sticker.from(ss.getJSONObject(i));
-                if (st.sticker(s.id) != null) continue;
+                if (!s.id.matches("\\w+") || st.sticker(s.id) != null) continue;
                 File webp = new File(tmp, "stickers/" + s.id + ".webp");
                 if (!webp.exists()) continue;
                 for (String f : FOLDERS) {
@@ -90,12 +90,13 @@ public final class Backup {
             JSONArray ps = j.optJSONArray("packs");
             for (int i = 0; ps != null && i < ps.length(); i++) {
                 Store.Pack p = Store.Pack.from(ps.getJSONObject(i));
-                if (st.pack(p.id) != null) continue;
+                if (!p.id.matches("\\w+") || st.pack(p.id) != null) continue;
                 p.ids.removeIf(id -> st.sticker(id) == null);
                 st.packs.add(p);
                 st.touch(p);
                 addedP++;
             }
+            if (st.publisher.equals("Me")) st.publisher = j.optString("publisher", "Me");
             st.save();
         }
         for (Store.Pack p : st.packs) Exporter.makeTray(c, p);

@@ -39,6 +39,9 @@ public final class WebpContainer {
 
         public int frameCount() { return count; }
 
+        /** Bytes used so far. */
+        public int size() { return body.size(); }
+
         /**
          * Adds a frame that was saved as a normal (still) WebP file. x and y are where the frame goes on the
          * canvas and must be even numbers.
@@ -93,7 +96,7 @@ public final class WebpContainer {
             String t = new String(webp, p, 4, java.nio.charset.StandardCharsets.US_ASCII);
             int size = u32(webp, p + 4);
             int total = 8 + size + (size & 1);
-            if (p + 8 + size > webp.length) break;
+            if (size < 0 || p + 8 + size > webp.length) break;
             if (t.equals("ALPH") || t.equals("VP8 ") || t.equals("VP8L")) {
                 out.write(webp, p, Math.min(total, webp.length - p));
                 if (total > webp.length - p) out.write(0);
@@ -114,7 +117,7 @@ public final class WebpContainer {
             String t = new String(d, p, 4, java.nio.charset.StandardCharsets.US_ASCII);
             int size = u32(d, p + 4);
             int start = p + 8;
-            if (start + size > d.length) size = d.length - start;
+            if (size < 0 || start + size > d.length) size = d.length - start;
             if (t.equals("VP8X") && size >= 10) {
                 info.animated = (d[start] & 0x02) != 0;
                 info.width = u24(d, start + 4) + 1;
@@ -136,7 +139,7 @@ public final class WebpContainer {
                     String it = new String(d, q, 4, java.nio.charset.StandardCharsets.US_ASCII);
                     int isz = u32(d, q + 4);
                     int itotal = 8 + isz + (isz & 1);
-                    if (q + 8 + isz > end) break;
+                    if (isz < 0 || q + 8 + isz > end) break;
                     if (it.equals("ALPH") || it.equals("VP8 ") || it.equals("VP8L")) {
                         inner.write(d, q, Math.min(itotal, end - q));
                         if (itotal > end - q) inner.write(0);

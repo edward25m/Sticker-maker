@@ -50,6 +50,8 @@ public class MainActivity extends Activity {
         Ui.styleBars(this);
         build();
         handleImport(getIntent());
+        cleanLeftovers();
+        repairOld();
     }
 
     @Override protected void onNewIntent(Intent i) {
@@ -275,7 +277,6 @@ public class MainActivity extends Activity {
         r1.addView(Ui.button(this, "Send", false, v -> Apps.share(this, s)), Ui.margins(Ui.lp(0, -2, 1), this, 8, 0, 0, 0));
         r2.addView(Ui.button(this, "Edit", false, v -> {
             dlg[0].dismiss();
-            Thumbs.forget(s.id);
             startActivityForResult(new Intent(this, EditorActivity.class).putExtra(EditorActivity.EXTRA_ID, s.id), REQ_EDIT);
         }), Ui.lp(0, -2, 1));
         r2.addView(Ui.button(this, "Name & emojis", false, v -> { dlg[0].dismiss(); rename(s); }), Ui.margins(Ui.lp(0, -2, 1), this, 8, 0, 0, 0));
@@ -445,6 +446,58 @@ public class MainActivity extends Activity {
         batchImport(uris);
     }
 
+    /** Half-finished files from an app that was closed mid-way. */
+    private void cleanLeftovers() {
+        new Thread(() -> {
+            long old = System.currentTimeMillis() - 24 * 3600_000L;
+            for (java.io.File dir : new java.io.File[]{new java.io.File(getCacheDir(), "incoming"), getCacheDir()}) {
+                java.io.File[] l = dir.listFiles();
+                if (l != null) for (java.io.File f : l) if (f.isFile() && f.lastModified() < old) f.delete();
+            }
+        }).start();
+    }
+
+    private static boolean repairing;
+
+    /** The first version could put green flashes in stickers made from GIFs: make those again from their originals, once. */
+    private void repairOld() {
+        if (repairing) return;
+        List<Store.Sticker> list = Library.needRepair(this);
+        if (list.isEmpty()) return;
+        repairing = true;
+        android.content.Context app = getApplicationContext();
+        AlertDialog dlg = new AlertDialog.Builder(this).setMessage("Fixing your moving stickers…").setCancelable(false).show();
+        new Thread(() -> {
+            int ok = 0;
+            boolean inPack = false;
+            for (int i = 0; i < list.size(); i++) {
+                Store.Sticker s = list.get(i);
+                String msg = "Fixing your moving stickers… " + (i + 1) + " of " + list.size();
+                main.post(() -> dlg.setMessage(msg));
+                try {
+                    Library.repair(app, s);
+                    ok++;
+                    inPack |= !Store.get(app).packsWith(s.id).isEmpty();
+                } catch (Throwable e) {
+                    s.engine = Library.ENGINE; // leave it as it was, and don't try again at every start
+                    Store.get(app).save();
+                }
+            }
+            repairing = false;
+            final int n = ok;
+            final boolean packs = inPack;
+            main.post(() -> {
+                Ui.dismiss(dlg);
+                if (Ui.gone(this)) return;
+                refresh();
+                if (n > 0) new AlertDialog.Builder(this).setTitle("Stickers fixed")
+                        .setMessage(n + (n == 1 ? " moving sticker was" : " moving stickers were") + " made again without the green flashes."
+                                + (packs ? " Open your packs and tap Add to WhatsApp again so WhatsApp gets the fixed ones." : ""))
+                        .setPositiveButton("OK", null).show();
+            });
+        }, "repair").start();
+    }
+
     private void batchImport(List<Uri> uris) {
         if (uris.isEmpty()) return;
         LinearLayout box = Ui.vbox(this);
@@ -464,7 +517,7 @@ public class MainActivity extends Activity {
                 final int n = k + 1;
                 main.post(() -> { label.setText("Importing " + n + " of " + uris.size() + "…"); bar.setProgress(n - 1); });
                 try {
-                    Store.Sticker s = Library.quick(this, uris.get(k), true);
+                    Store.Sticker s = Library.quick(getApplicationContext(), uris.get(k));
                     if (s == null) dupes++; else added.add(s);
                 } catch (Throwable e) {
                     failed++;
@@ -474,7 +527,8 @@ public class MainActivity extends Activity {
             final int d = dupes, f = failed;
             final String le = lastErr;
             main.post(() -> {
-                dlg.dismiss();
+                Ui.dismiss(dlg);
+                if (Ui.gone(this)) return;
                 refresh();
                 String msg = "Added " + added.size() + ".";
                 if (d > 0) msg += " Skipped " + d + " you already had.";
@@ -529,9 +583,10 @@ public class MainActivity extends Activity {
             try { msg = job.run(); } catch (Throwable e) { msg = "Failed: " + e.getMessage(); }
             final String m = msg;
             main.post(() -> {
-                dlg.dismiss();
-                Store.reload(this);
+                Ui.dismiss(dlg);
+                if (Ui.gone(this)) return;
                 refresh();
+                repairOld(); // a restored backup can bring back stickers from the first version
                 new AlertDialog.Builder(this).setMessage(m).setPositiveButton("OK", null).show();
             });
         }).start();

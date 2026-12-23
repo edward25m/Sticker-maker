@@ -16,6 +16,8 @@ android {
         versionName "1.0.${buildNumber}"
         // Samsung phones from the last several years are all 64-bit ARM; leaving out other chips keeps the download small
         ndk { abiFilters 'arm64-v8a' }
+        if (project.hasProperty('emulator')) ndk { abiFilters 'x86_64' } // only for the automatic tests
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
 
     packaging {
@@ -58,4 +60,8 @@ android {
 dependencies {
     // On-device "cut out the person" model, bundled in the app so it works offline
     implementation 'com.google.mlkit:segmentation-selfie:16.0.0-beta6'
+
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+    androidTestImplementation 'androidx.test.uiautomator:uiautomator:2.3.0'
 }

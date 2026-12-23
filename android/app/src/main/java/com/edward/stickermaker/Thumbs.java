@@ -22,6 +22,9 @@ public final class Thumbs {
         @Override protected int sizeOf(String k, Bitmap b) { return b.getByteCount(); }
     };
 
+    /** Moving stickers play at this size in lists: sharp enough, and a full screen of them stays smooth. */
+    private static final int PLAY_SIZE = 320;
+
     private Thumbs() {}
 
     public static void forget(String id) {
@@ -30,35 +33,34 @@ public final class Thumbs {
 
     /** animate = play moving stickers (detail view and grids). */
     public static void load(ImageView iv, Store.Sticker s, boolean animate) {
-        String key = s.id + "|" + s.size;
-        iv.setTag(key);
         Store st = Store.get(iv.getContext());
-        if (!(s.animated && animate)) {
-            Bitmap b = still.get(key);
-            if (b != null) { iv.setImageBitmap(b); return; }
-        }
-        iv.setImageDrawable(null);
         File webp = st.stickerFile(s.id), thumb = st.thumbFile(s.id);
+        String key = s.id + "|" + webp.lastModified() + (animate && s.animated ? "|a" : "");
+        if (key.equals(iv.getTag()) && iv.getDrawable() != null) return; // already showing: reloading would only flicker
+        iv.setTag(key);
+        String stillKey = s.id + "|" + webp.lastModified();
+        Bitmap have = still.get(stillKey);
+        if (have != null) iv.setImageBitmap(have); else iv.setImageDrawable(null);
+        boolean play = s.animated && animate;
+        if (have != null && !play) return;
         pool.execute(() -> {
-            Drawable d = null;
-            Bitmap b = null;
-            try {
-                if (s.animated && animate) {
-                    d = ImageDecoder.decodeDrawable(ImageDecoder.createSource(webp));
-                } else {
-                    b = BitmapFactory.decodeFile(thumb.exists() ? thumb.getPath() : webp.getPath());
-                    if (b != null) still.put(key, b);
+            if (!key.equals(iv.getTag())) return; // scrolled away already
+            if (have == null) {
+                Bitmap b = BitmapFactory.decodeFile(thumb.exists() ? thumb.getPath() : webp.getPath());
+                if (b != null) {
+                    still.put(stillKey, b);
+                    main.post(() -> { if (key.equals(iv.getTag()) && iv.getDrawable() == null) iv.setImageBitmap(b); });
                 }
+            }
+            if (!play) return;
+            try {
+                Drawable d = ImageDecoder.decodeDrawable(ImageDecoder.createSource(webp), (dec, info, src) -> dec.setTargetSize(PLAY_SIZE, PLAY_SIZE));
+                main.post(() -> {
+                    if (!key.equals(iv.getTag())) return;
+                    iv.setImageDrawable(d);
+                    if (d instanceof AnimatedImageDrawable) ((AnimatedImageDrawable) d).start();
+                });
             } catch (Exception ignored) {}
-            final Drawable fd = d;
-            final Bitmap fb = b;
-            main.post(() -> {
-                if (!key.equals(iv.getTag())) return;
-                if (fd != null) {
-                    iv.setImageDrawable(fd);
-                    if (fd instanceof AnimatedImageDrawable) ((AnimatedImageDrawable) fd).start();
-                } else if (fb != null) iv.setImageBitmap(fb);
-            });
         });
     }
 }

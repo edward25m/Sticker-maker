@@ -28,7 +28,9 @@ public final class Dialogs {
         return e;
     }
 
-    public static void ask(Activity a, String title, String hint, String value, Text t) {
+    public static void ask(Activity a, String title, String hint, String value, Text t) { ask(a, title, hint, value, t, null); }
+
+    public static void ask(Activity a, String title, String hint, String value, Text t, Runnable cancelled) {
         LinearLayout box = Ui.vbox(a);
         int p = Ui.dp(a, 20);
         box.setPadding(p, Ui.dp(a, 8), p, 0);
@@ -36,7 +38,8 @@ public final class Dialogs {
         box.addView(e, Ui.lp(-1, -2));
         new AlertDialog.Builder(a).setTitle(title).setView(box)
                 .setPositiveButton("OK", (d, w) -> t.got(e.getText().toString().trim()))
-                .setNegativeButton("Cancel", null).show();
+                .setNegativeButton("Cancel", (d, w) -> { if (cancelled != null) cancelled.run(); })
+                .setOnCancelListener(d -> { if (cancelled != null) cancelled.run(); }).show();
     }
 
     /** Keeps up to 3 emojis from whatever was typed (spaces optional). Default 😀. */
@@ -49,7 +52,7 @@ public final class Dialogs {
             String g = in.substring(start, end);
             if (g.trim().isEmpty() || g.trim().equals(",")) continue;
             int cp = g.codePointAt(0);
-            if (Character.isLetterOrDigit(cp) && cp < 0x2000) continue; // skip ordinary letters
+            if ((cp < 0x200 && g.indexOf('\u20E3') < 0) || (Character.isLetterOrDigit(cp) && cp < 0x1F000)) continue; // skip letters and punctuation
             out.add(g);
         }
         if (out.isEmpty()) out.add("😀");
@@ -61,15 +64,20 @@ public final class Dialogs {
         Store st = Store.get(a);
         boolean anyAnim = false, anyStill = false;
         for (Store.Sticker s : list) { if (s.animated) anyAnim = true; else anyStill = true; }
-        final boolean kindAnim = anyAnim && !anyStill;
+        if (anyAnim && anyStill) { // WhatsApp keeps the two kinds in separate packs, so ask twice
+            List<Store.Sticker> still = new ArrayList<>(), moving = new ArrayList<>();
+            for (Store.Sticker s : list) (s.animated ? moving : still).add(s);
+            addToPack(a, still, () -> addToPack(a, moving, done));
+            return;
+        }
+        final boolean kindAnim = anyAnim;
         List<Store.Pack> fits = new ArrayList<>();
         for (Store.Pack p : st.packs) if (p.animated == kindAnim) fits.add(p);
         List<String> labels = new ArrayList<>();
         for (Store.Pack p : fits) labels.add(p.name + "  (" + p.ids.size() + "/" + Store.PACK_MAX + ")");
         labels.add("＋ New " + (kindAnim ? "animated" : "still") + " pack…");
-        if (anyAnim && anyStill) Ui.toast(a, "Only the still ones will be added: WhatsApp doesn't allow moving and still stickers in one pack.");
         new AlertDialog.Builder(a)
-                .setTitle(list.size() > 1 ? "Add " + list.size() + " stickers to a pack" : "Add to a pack?")
+                .setTitle("Add " + (list.size() > 1 ? list.size() + (kindAnim ? " moving stickers" : " still stickers") : (kindAnim ? "moving sticker" : "still sticker")) + " to a pack")
                 .setItems(labels.toArray(new String[0]), (d, which) -> {
                     if (which == fits.size()) {
                         ask(a, "New pack", "Pack name", kindAnim ? "Animated stickers" : "My stickers", name -> {
@@ -77,7 +85,7 @@ public final class Dialogs {
                             Store.Pack p = st.newPack(name.length() > 120 ? name.substring(0, 120) : name, kindAnim);
                             put(a, p, list);
                             if (done != null) done.run();
-                        });
+                        }, done);
                     } else {
                         put(a, fits.get(which), list);
                         if (done != null) done.run();

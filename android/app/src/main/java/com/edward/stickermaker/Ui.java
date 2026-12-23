@@ -123,6 +123,11 @@ public final class Ui {
 
     public static void toast(Context c, String s) { Toast.makeText(c, s, Toast.LENGTH_LONG).show(); }
 
+    /** Closes a pop-up without crashing if its screen has already gone. */
+    public static void dismiss(android.app.Dialog d) { try { d.dismiss(); } catch (Exception ignored) {} }
+
+    public static boolean gone(Activity a) { return a.isFinishing() || a.isDestroyed(); }
+
     // ---------- numbers ----------
 
     public static String bytes(long b) {
