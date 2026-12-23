@@ -7,7 +7,7 @@ on:
     branches: ['fix-*']
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   test:
@@ -41,6 +41,13 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'results-${{ matrix.api }}', path: results }
+      - name: Keep results on a temporary branch
+        if: always()
+        run: |
+          git init -q /tmp/r && cp -r results /tmp/r/ && cd /tmp/r
+          git config user.name ci && git config user.email ci@users.noreply.github.com
+          git checkout -q -b tmp-results-${{ matrix.api }} && git add -A && git commit -qm results
+          git push -qf https://x-access-token:${{ github.token }}@github.com/${{ github.repository }} tmp-results-${{ matrix.api }}
 
   apk:
     runs-on: ubuntu-latest
@@ -55,3 +62,10 @@ jobs:
         run: GITHUB_RUN_NUMBER=3 gradle assembleRelease --no-daemon
       - uses: actions/upload-artifact@v4
         with: { name: StickerMaker, path: android/app/build/outputs/apk/release/app-release.apk }
+      - name: Keep results on a temporary branch
+        if: always()
+        run: |
+          git init -q /tmp/r && cp -r android/app/build/outputs/apk/release/app-release.apk /tmp/r/ && cd /tmp/r
+          git config user.name ci && git config user.email ci@users.noreply.github.com
+          git checkout -q -b tmp-apk && git add -A && git commit -qm results
+          git push -qf https://x-access-token:${{ github.token }}@github.com/${{ github.repository }} tmp-apk

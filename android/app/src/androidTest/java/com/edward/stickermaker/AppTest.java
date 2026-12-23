@@ -89,7 +89,7 @@ public class AppTest {
 
     @SuppressWarnings("deprecation")
     @Test public void a1_oldPlayerWasGreen_newIsNot() throws Exception {
-        File f = asset("bg2_green.gif");
+        File f = asset("first_solid.gif");
         byte[] d = Files.readAllBytes(f.toPath());
         Movie m = Movie.decodeByteArray(d, 0, d.length);
         int old = 0;
@@ -104,11 +104,12 @@ public class AppTest {
         int now = 0;
         for (long t = 0; t < s.durationMs; t += 20) now = Math.max(now, green(s.frameAt(t)));
         log("new player: worst frame has " + now + " green pixels");
+        assertTrue("the old player should show the problem", old > 0);
         assertEquals(0, now);
     }
 
     @Test public void a2_gifsBecomeCleanStickers() throws Exception {
-        for (String n : new String[]{"bg2_green", "mixed", "interlaced", "prev3", "noise"}) {
+        for (String n : new String[]{"first_solid", "bg2_green", "mixed", "interlaced", "prev3", "noise"}) {
             Source s = Source.open(asset(n + ".gif"));
             assertTrue(s.animated);
             Exporter.Result r = make(s);
