@@ -1,0 +1,8 @@
+
+com.edward.stickermaker.AppTest:.......
+
+Time: 170.728
+
+OK (7 tests)
+
+
