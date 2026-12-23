@@ -1,0 +1,49 @@
+--------- beginning of main
+12-23 07:58:09.519  2670  2670 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-23 07:58:09.555  2670  2670 I AndroidRuntime: Using default boot image
+12-23 07:58:09.555  2670  2670 I AndroidRuntime: Leaving lock profiling enabled
+12-23 07:58:09.922  2670  2670 D AndroidRuntime: Calling main entry com.android.commands.am.Am
+12-23 07:58:17.023  2706  2812 I STICKERTEST: old player: worst frame has 21659 green pixels of 25600
+12-23 07:58:20.157  2706  2812 I STICKERTEST: new player: worst frame has 0 green pixels
+12-23 07:58:21.908  2706  2812 I STICKERTEST: player report first_solid: 11 of 12 frames wrong, worst 84% of the picture, green 21659, length old 960 new 960
+12-23 07:58:24.782  2706  2812 I STICKERTEST: player report bg2_green: 0 of 12 frames wrong, worst 0% of the picture, green 0, length old 710 new 710
+12-23 07:58:27.120  2706  2812 I STICKERTEST: player report mixed: 0 of 20 frames wrong, worst 0% of the picture, green 0, length old 1520 new 1520
+12-23 07:58:27.472  2706  2812 I STICKERTEST: player report interlaced: 0 of 8 frames wrong, worst 0% of the picture, green 0, length old 470 new 470
+12-23 07:58:28.008  2706  2812 I STICKERTEST: player report prev3: 0 of 11 frames wrong, worst 0% of the picture, green 0, length old 550 new 550
+12-23 07:58:35.229  2706  2812 I STICKERTEST: player report noise: 0 of 15 frames wrong, worst 0% of the picture, green 3507, length old 1500 new 1500
+12-23 07:58:35.397  2706  2812 I STICKERTEST: made in 163 ms
+12-23 07:58:35.401  2706  2812 I STICKERTEST: first_solid: 12 frames, 960 ms, 31 KB
+12-23 07:58:48.286  2706  2812 I STICKERTEST: made in 203 ms
+12-23 07:58:48.290  2706  2812 I STICKERTEST: bg2_green: 12 frames, 710 ms, 38 KB
+12-23 07:58:51.950  4936  4951 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-23 07:58:58.478  2706  2812 I STICKERTEST: made in 518 ms
+12-23 07:58:58.482  2706  2812 I STICKERTEST: mixed: 20 frames, 1520 ms, 75 KB
+12-23 07:59:11.906  5969  5986 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-23 07:59:19.400  2706  2812 I STICKERTEST: made in 117 ms
+12-23 07:59:19.404  2706  2812 I STICKERTEST: interlaced: 8 frames, 470 ms, 19 KB
+12-23 07:59:25.291  2706  2812 I STICKERTEST: made in 222 ms
+12-23 07:59:25.294  2706  2812 I STICKERTEST: prev3: 11 frames, 550 ms, 47 KB
+12-23 07:59:34.163  2706  2812 I STICKERTEST: made in 830 ms
+12-23 07:59:34.168  2706  2812 I STICKERTEST: noise: 15 frames, 1500 ms, 227 KB
+12-23 07:59:34.912  2706  2812 I STICKERTEST: v576.mp4 360x640 2000 ms, fast way: true
+12-23 07:59:36.382  2706  2812 I STICKERTEST: made in 1091 ms
+12-23 07:59:36.385  2706  2812 I STICKERTEST: v576.mp4: 2 frames, 2000 ms, 1 KB
+12-23 07:59:36.573  2706  2812 I STICKERTEST: v358.mp4 358x638 2000 ms, fast way: true
+12-23 07:59:37.255  2706  2812 I STICKERTEST: made in 443 ms
+12-23 07:59:37.257  2706  2812 I STICKERTEST: v358.mp4: 4 frames, 2000 ms, 1 KB
+12-23 07:59:37.507  2706  2812 I STICKERTEST: v1080.mp4 360x640 2000 ms, fast way: true
+12-23 07:59:38.902  2706  2812 I STICKERTEST: made in 659 ms
+12-23 07:59:38.904  2706  2812 I STICKERTEST: v1080.mp4: 2 frames, 2000 ms, 1 KB
+12-23 07:59:38.980  2706  2812 I STICKERTEST: v.webm 320x240 2000 ms, fast way: true
+12-23 07:59:39.746  2706  2812 I STICKERTEST: made in 565 ms
+12-23 07:59:39.749  2706  2812 I STICKERTEST: v.webm: 2 frames, 2000 ms, 2 KB
+12-23 07:59:39.933  2706  2812 I STICKERTEST: vrot.mp4 640x360 2000 ms, fast way: true
+12-23 07:59:41.489  2706  2812 I STICKERTEST: made in 1036 ms
+12-23 07:59:41.491  2706  2812 I STICKERTEST: vrot.mp4: 2 frames, 2000 ms, 1 KB
+12-23 07:59:41.641  2706  2812 I STICKERTEST: made in 141 ms
+12-23 07:59:41.644  2706  2812 I STICKERTEST: anim: 14 frames, 1120 ms, 37 KB
+12-23 07:59:41.801  2706  2812 I STICKERTEST: made in 143 ms
+12-23 07:59:41.851  2706  2812 I STICKERTEST: photo: still, 94 KB
+12-23 07:59:42.143  2706  2812 I STICKERTEST: made in 288 ms
+12-23 07:59:42.146  2706  2812 I STICKERTEST: half: 9 frames, 900 ms, 118 KB
+12-23 08:00:36.717  2670  2670 I AndroidRuntime: VM exiting with result code 0.
